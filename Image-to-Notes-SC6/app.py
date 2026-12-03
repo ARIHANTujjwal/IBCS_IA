@@ -4,8 +4,8 @@ from pathlib import Path
 
 from flask import Flask, redirect, render_template, request, url_for
 
-#import storage
-#from notes import rank_sentences
+import storage
+from notes import rank_sentences
 
 MAX_PAGE_LENGTH = 4000
 MAX_SQLITE_INTEGER = 2**63 - 1
