@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Image to Notes</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<main>
+    <header>
+        <h1>Image to Notes</h1>
+        {% if project %}<p>Turn corrected handout text into shorter study notes.</p>{% endif %}
+    </header>
+    {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+    {% if project %}
+    <div class="workspace">
+        <section aria-labelledby="source-heading">
+            <h2 id="source-heading">Corrected source text</h2>
+            <p>Check your text first. The order of the pages is the source order.</p>
+            <form action="{{ url_for('generate') }}" method="post">
+                {% for page in pages %}
+                <label for="page_{{ loop.index }}">{{ page.original_name }}{% if loop.index == 2 %} (optional){% endif %}</label>
+                <textarea id="page_{{ loop.index }}" name="page_{{ loop.index }}" rows="4"
+                    maxlength="{{ max_page_length }}">{{ page_inputs[loop.index0] }}</textarea>
+                {% endfor %}
+                <label for="requested_count">Requested sentences</label>
+                <div class="actions">
+                    <input id="requested_count" name="requested_count" type="text"
+                        inputmode="numeric" value="{{ count_input }}" autocomplete="off">
+                    <button type="submit">Generate notes</button>
+                </div>
+            </form>
+        </section>
+        <section aria-labelledby="notes-heading">
+            <h2 id="notes-heading">Saved notes</h2>
+            <p class="project">{{ project.title }}</p>
+            {% if notes %}
+            <p>Showing {{ notes | length }} of {{ project.requested_count }} requested.</p>
+            <ol class="notes">
+                {% for note in notes %}
+                <li>
+                    <p class="note-text">{{ note.text }}</p>
+                    <p class="detail">{{ note.original_name }}, sentence {{ note.sentence_position }}.
+                        Score: {{ '%.3f' | format(note.score) }}</p>
+                </li>
+                {% endfor %}
+            </ol>
+            <p class="detail">Notes are shown in source order. Scores are rounded for display.</p>
+            {% else %}
+            <p>No notes yet. Try generating notes from the sample text.</p>
+            {% endif %}
+        </section>
+    </div>
+    {% endif %}
+</main>
+</body>
+</html>
