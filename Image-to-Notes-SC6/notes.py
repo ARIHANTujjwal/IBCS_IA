@@ -1,9 +1,6 @@
 import re
 
-COMMON = {
-    "a", "an", "and", "are", "as", "at", "be", "by", "for", "from",
-    "in", "is", "it", "of", "on", "or", "that", "the", "to", "with",
-}
+COMMON = set("a an and are as at be by for from in is it of on or that the to with".split())
 
 
 def words_in(text):
@@ -11,49 +8,70 @@ def words_in(text):
 
 
 def split_sentences(text):
-    one_line = " ".join(text.split())
-    pieces = re.split(r"(?<=[.!?])\s+", one_line)
-    return [piece for piece in pieces if words_in(piece)]
+    line = " ".join(text.split())
+    sentences = []
+    for piece in re.split(r"(?<=[.!?])\s+", line):
+        if not words_in(piece):
+            continue
+        if sentences and sentences[-1].lower().split()[-1] == "fig." and piece[0].isdigit():
+            sentences[-1] += " " + piece
+        else:
+            sentences.append(piece)
+    return sentences
 
 
-def rank_sentences(sentences, requested_count):
-    """Take retained sentences in source order and return scores and note IDs."""
-    word_lists = []
+def find_pairs(rows):
+    groups = []
+    for row in rows:
+        groups.append(set(words_in(row["text"])))
+    pairs = []
+    for i in range(len(rows)):
+        for j in range(i + 1, len(rows)):
+            shared = len(groups[i] & groups[j])
+            total = len(groups[i] | groups[j])
+            if total > 0 and 5 * shared >= 4 * total:
+                pairs.append((rows[i], rows[j], shared, total))
+    return pairs
+
+
+def rank_sentences(rows, count):
     frequencies = {}
-    for sentence in sentences:
-        words = [word for word in words_in(sentence["text"]) if word not in COMMON]
-        word_lists.append(words)
-        for word in words:
-            frequencies[word] = frequencies.get(word, 0) + 1
+    lists = []
+    for row in rows:
+        words = []
+        for word in words_in(row["text"]):
+            if word not in COMMON:
+                words.append(word)
+                frequencies[word] = frequencies.get(word, 0) + 1
+        lists.append(words)
 
     totals = []
     lengths = []
-    scores_to_save = []
-    for sentence, words in zip(sentences, word_lists):
-        total = sum(frequencies[word] for word in words)
-        length = max(1, len(words))
+    scores = []
+    for i in range(len(rows)):
+        total = 0
+        for word in lists[i]:
+            total += frequencies[word]
+        length = max(1, len(lists[i]))
         totals.append(total)
         lengths.append(length)
-        scores_to_save.append((total / length, sentence["sentence_id"]))
+        scores.append((total / length, rows[i]["id"]))
 
-    count = min(requested_count, len(sentences))
-    if count == len(sentences):
-        return scores_to_save, [sentence["sentence_id"] for sentence in sentences]
+    if count >= len(rows):
+        return scores, [row["id"] for row in rows]
 
-    selected_positions = set()
-    for _ in range(count):
+    selected = set()
+    for turn in range(count):
         best = None
-        for position in range(len(sentences)):
-            if position in selected_positions:
+        for i in range(len(rows)):
+            if i in selected:
                 continue
-            # Compare fractions exactly. A tie keeps the earlier source position.
-            if best is None or totals[position] * lengths[best] > totals[best] * lengths[position]:
-                best = position
-        selected_positions.add(best)
+            if best is None or totals[i] * lengths[best] > totals[best] * lengths[i]:
+                best = i
+        selected.add(best)
 
-    # Walk the original list again so note order follows the handouts.
-    note_ids = [
-        sentence["sentence_id"] for position, sentence in enumerate(sentences)
-        if position in selected_positions
-    ]
-    return scores_to_save, note_ids
+    winners = []
+    for i in range(len(rows)):
+        if i in selected:
+            winners.append(rows[i]["id"])
+    return scores, winners

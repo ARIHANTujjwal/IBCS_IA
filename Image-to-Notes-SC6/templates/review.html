@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block content %}
+<a href="{{ url_for('edit', pid=p.id) }}">Back to pages</a>
+<div class="grid equal">
+  <section>
+    <h2>2. Review sentences</h2>
+    <details>
+      <summary>All sentences in page order ({{ rows|length }})</summary>
+      {% for row in rows %}<p><b>{{ row.page }}.{{ row.position }}</b> &nbsp; {{ row.text }}</p>{% endfor %}
+    </details>
+    {% if pairs %}
+      <p>{{ pairs|length }} possible match(es). Compare the wording before leaving anything out.</p>
+      <details open>
+        <summary>Pairs sharing at least 80% of their words</summary>
+        {% for a, b, shared, total in pairs %}
+          <p>{{ a.page }}.{{ a.position }} and {{ b.page }}.{{ b.position }} ·
+          {{ shared }}/{{ total }} unique words ({{ '%.1f'|format(100 * shared / total) }}%)</p>
+        {% endfor %}
+      </details>
+    {% elif rows %}<p>No sentence pairs reached 80% overlap.</p>
+    {% else %}<p>No sentences available. Add text on the previous screen.</p>{% endif %}
+    {% if rows %}
+      <form method="post">
+        <input type="hidden" name="version" value="{{ p.version }}">
+        {% if flagged %}<p>Leave a sentence checked to keep it. Unflagged sentences stay in.</p>{% endif %}
+        {% for row in rows if row.id in flagged %}
+          <label class="choice">
+            <input type="checkbox" name="keep" value="{{ row.id }}" {{ 'checked' if row.id not in excluded }}>
+            {{ row.page }}.{{ row.position }} &nbsp; {{ row.text }}
+          </label>
+        {% endfor %}
+        <div class="row">
+          <label>Requested sentences<input name="count" inputmode="numeric" value="{{ count }}"></label>
+          <button>Generate notes</button>
+        </div>
+      </form>
+    {% endif %}
+  </section>
+  <section id="results">
+    <h2>3. Saved notes</h2>
+    {% if saved %}
+      <p>Showing {{ saved|length }} of {{ p.requested }} requested in source order.</p>
+      {% for row in saved %}
+        <article>
+          <strong>{{ row.number }}. {{ row.text }}</strong>
+          <p>Page {{ row.page }}, sentence {{ row.position }} · Score: {{ '%.3f'|format(row.score) }}</p>
+          <a href="{{ url_for('source', pid=p.id, image_id=row.image_id) }}" target="_blank">Open {{ row.name }}</a>
+        </article>
+      {% endfor %}
+      <a class="button" href="{{ url_for('download', pid=p.id) }}">Download PDF</a>
+    {% else %}<p>Generate notes to see the selected sentences and their sources.</p>{% endif %}
+  </section>
+</div>
+{% endblock %}

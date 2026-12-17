@@ -1,62 +1,76 @@
-# Image to Notes Camera: Criterion D checkpoint
+# Image to Notes Camera
 
-This build implements **SC6**: select the requested number of highest-scoring sentences, or all if fewer exist, and display them in source order. It starts with corrected text because the camera and OCR come before this feature. The two sample source pages are editable, so you can try the ranking on your own text.
+December 2026 software prototype. This is a separate build from the text-only SC6 checkpoint.
+It stores its own handouts.db and does not read or migrate image_to_notes.db. Start with
+the sample project. Files stay on the computer running Flask.
 
-## Run it
+## Start on a Mac
 
-Extract the ZIP and open Terminal in the `Image-to-Notes-SC6` folder. Run these commands on your Mac:
+Unzip the package first. In Terminal type cd followed by a space, drag the Image-to-Notes
+folder into the window and press Return. You should see app.py when you run ls. Stop the
+old Flask server with Control+C if it is still using port 5050.
 
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements.txt
-python app.py
-```
+Install Tesseract with English language data. If you use Homebrew, run:
 
-Open [http://127.0.0.1:5050](http://127.0.0.1:5050) in your browser. The first launch creates `image_to_notes.db` and loads the sample text. After installing Flask, the demo runs without internet. Press Ctrl+C in Terminal to stop it. Restarting it keeps your saved text and notes.
+    brew install tesseract
+    tesseract --list-langs
 
-## Show the feature
+Check for eng. If Tesseract is unavailable you can still type text beside the photos.
+Use a current Python 3 installation. Run the following lines from the project folder:
 
-1. Leave the sample text in place and request **2** sentences. The notes show “Cells release energy.” followed by “The energy moves.”
-2. Request **5**. You get all three sentences in source order because only three are available.
-3. Enter **0** or **two**. The page explains that the count needs to be a positive whole number. The prior saved notes stay visible.
-4. Stop and restart the program. Open the same page to show that SQLite kept the notes and the original source order.
+    python3 -m venv .venv
+    source .venv/bin/activate
+    python -m pip install -r requirements.txt
+    python app.py
 
-| Original sentence | Score |
-| --- | ---: |
-| S1: Plants grow. | 1 |
-| S2: Cells release energy. | 4/3 |
-| S3: The energy moves. | 3/2 |
+Open http://127.0.0.1:5050/ in your browser. Stop with Control+C. Next time activate the
+same environment and run python app.py. The project list and notes persist on disk.
 
-“Energy” appears twice across the retained text. Every other word that counts appears once. The program picks S3 and S2 because they score the highest, then lists S2 before S3 because that is how they appeared in the source pages.
+## Reproduce the result
 
-## Walk through the code
+1. Click Open sample project. Both PNG files go through the real OCR process.
+2. Page 1 should say "Plants grow. Cells release energy." and page 2 "The energy moves."
+   Check and correct the words, then choose Save and review sentences.
+3. Request 2 notes. Check the scores 1.333 and 1.500, the original images and the PDF.
+4. Try 5 and then 0. Three notes remain after the error. Reopen from All projects.
+5. In a separate sample, change page 1 to "Cells release energy during respiration."
+   and page 2 to "Cells release energy during." Save and review. The result is 4/5.
+   Uncheck the second sentence and ask for two. Only the first one should remain.
 
-1. Open `app.py`. The Generate button submits the text and count to `generate()`. This function checks the count before changing any saved data.
-2. Open `storage.py`. The program updates only the pages whose text changed, then joins `Sentence` with `Image` to read retained sentences in page order.
-3. Open `notes.py`. A dictionary counts how often each word appears across all retained sentences. It skips common words like “the.” For each sentence, the score is the sum of its words’ frequencies divided by the number of words that counted. A sentence with no counted words gets zero.
-4. Read the selection loop. It finds the best unselected score each time. It compares the two ratios using cross multiplication, so equal scores stay tied even when they have different denominators. It only replaces the current best when a later score is strictly higher. The last pass lists the winners in their original order.
-5. Return to `storage.py`. The `Note` table stores the IDs of the selected sentences in order. A join retrieves each sentence and its source page when the browser reloads. The text changes and note changes save together in one transaction.
+The two small images were typeset for this project. They are not photographs. To try a
+real handout create a new project, choose JPEG or PNG images and select Import and read.
+Clear, upright, single-column printed English works best. Each file must be at most 8 MiB
+and 24 million pixels. A project allows ten pages, 12,000 characters per page and 350
+sentences. A change to page order, page content or text resets choices and notes.
 
-The selection loop checks at most `n × k` candidate positions for `n` retained sentences and `k` selected notes. This is easy to follow for a short handout. For much larger batches, sorting once or keeping a heap of the best candidates would avoid repeatedly scanning the whole list. Word frequency can also favor a repeated term even when an idea mentioned once is important.
+## Check the code
 
-## Run the checks
+    python -m pip install -r requirements-test.txt
+    python -m unittest -v test_project
+    python walkthrough.py
 
-```bash
-python -m unittest -v
-```
+The suite uses temporary databases. Tests require Tesseract with English installed.
+The walkthrough uses Flask's test client. Press Return between stages. It does not use
+the browser or camera. Results are saved only for the duration of this demonstration.
 
-The checks use temporary databases. They cover normal ranking (TC14), note count limits (TC15), tied scores (TC16), sentences with only common words (TC17), invalid counts (TC18), ranking after a correction (TC26), empty input, excluded sentences and reopening saved notes. This build combines applying the correction and generating notes in one button.
+## Raspberry Pi 5 trial
 
-## Scope and source link
+Use a compatible USB camera on a Pi with fswebcam, Python and Tesseract installed.
+For Raspberry Pi OS install python3-venv, tesseract-ocr, tesseract-ocr-eng and fswebcam
+with the OS package manager. Use the same virtual environment steps on the Pi.
+The Capture on Pi button controls the camera on the computer running Flask.
+Test on the Pi first. For a temporary single-user demonstration on an isolated, trusted
+local network use python app.py --lan on the Pi, then open http://PI_ADDRESS:5050/
+on the computer, replacing PI_ADDRESS with the local address of the Pi. The prototype
+has no sign-in. Do not expose it to the public internet. Stop after testing.
 
-This is the single feature for the working session. The database uses the four related tables from Section C with only the fields this feature needs. Page labels stand in for source images until capture and OCR are connected. Duplicate review and PDF export are outside this checkpoint.
+Camera success, focus, physical shutter, the printed enclosure and the full disconnected
+network workflow still need device testing. The current shutter is an on-screen control.
 
-If your teacher asks for a **Link to source**, put the extracted source files in your IA repository and paste that repository’s link in the assignment. Leave out `.venv` and the generated database.
+## Authorship and sources
 
-Flask handles browser requests and templates. SQLite stores the selected notes. The sentence scoring and selection are implemented in `notes.py`.
-
-- [Flask Quickstart](https://flask.palletsprojects.com/en/stable/quickstart/)
-- [SQLite foreign keys](https://www.sqlite.org/foreignkeys.html)
-
-AI assistance: ChatGPT helped draft this checkpoint build, its tests and this guide.
+The design follows Arihant Ujjwal's Image to Notes plan and earlier SC6 checkpoint.
+ChatGPT generated this revised implementation, tests, walkthrough and documentation
+with Arihant's project materials and instructions. Review and understand the source,
+make your own changes and use the school's attribution rules. The report gives the
+technical references and the appendix maps each excerpt to its source file.

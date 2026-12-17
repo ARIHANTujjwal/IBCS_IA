@@ -1,105 +1,103 @@
-import sqlite3
-from contextlib import closing
 from pathlib import Path
+import sqlite3
 
-from notes import split_sentences
-
-PROJECT_ID = 1
-SAMPLE_PAGES = ("Plants grow. Cells release energy.", "The energy moves.")
+from notes import split_sentences, rank_sentences
 
 
-def connect(database_path):
-    db = sqlite3.connect(database_path)
+def connect(path):
+    db = sqlite3.connect(path)
     db.row_factory = sqlite3.Row
     db.execute("PRAGMA foreign_keys = ON")
     return db
 
 
-def initialize(database_path):
-    schema = Path(__file__).with_name("schema.sql").read_text(encoding="utf-8")
-    with closing(connect(database_path)) as db:
-        db.executescript(schema)
-        with db:
-            db.execute("BEGIN IMMEDIATE")
-            exists = db.execute("SELECT 1 FROM Project WHERE project_id = ?", (PROJECT_ID,)).fetchone()
-            if exists:
-                return
-            db.execute(
-                "INSERT INTO Project (project_id, title, requested_count) VALUES (?, ?, ?)",
-                (PROJECT_ID, "Biology revision", 2),
-            )
-            for position, text in enumerate(SAMPLE_PAGES, start=1):
-                image = db.execute(
-                    "INSERT INTO Image (project_id, position, original_name, corrected_text) "
-                    "VALUES (?, ?, ?, ?)",
-                    (PROJECT_ID, position, f"Page {position}", text),
-                )
-                insert_sentences(db, image.lastrowid, text)
+def initialize(path):
+    db = connect(path)
+    schema = Path(__file__).with_name("schema.sql")
+    db.executescript(schema.read_text(encoding="utf-8"))
+    db.close()
 
 
-def get_pages(db):
-    return db.execute(
-        "SELECT image_id, original_name, corrected_text FROM Image "
-        "WHERE project_id = ? ORDER BY position",
-        (PROJECT_ID,),
-    ).fetchall()
+def search(db, subject, topic):
+    return db.execute("""
+        SELECT p.*, count(i.id) AS pages FROM project p
+        LEFT JOIN image i ON i.project_id = p.id
+        WHERE (? = '' OR subject = ? COLLATE NOCASE)
+          AND (? = '' OR topic = ? COLLATE NOCASE)
+        GROUP BY p.id ORDER BY updated DESC, p.id DESC
+    """, (subject, subject, topic, topic)).fetchall()
 
 
-def insert_sentences(db, image_id, text):
-    rows = [(image_id, position, sentence) for position, sentence in enumerate(split_sentences(text), 1)]
-    db.executemany("INSERT INTO Sentence (image_id, position, text) VALUES (?, ?, ?)", rows)
+def get_pages(db, pid):
+    rows = db.execute("SELECT * FROM image WHERE project_id = ? ORDER BY position", (pid,))
+    return [dict(row) for row in rows]
 
 
-def replace_changed_text(db, corrected_pages):
-    for page, text in zip(get_pages(db), corrected_pages):
-        if page["corrected_text"] == text:
-            continue
-        image_id = page["image_id"]
-        db.execute("UPDATE Image SET corrected_text = ? WHERE image_id = ?", (text, image_id))
-        db.execute("DELETE FROM Sentence WHERE image_id = ?", (image_id,))
-        insert_sentences(db, image_id, text)
+def start_change(db, pid, version):
+    result = db.execute("""
+        UPDATE project SET version = version + 1, updated = CURRENT_TIMESTAMP
+        WHERE id = ? AND version = ?
+    """, (pid, version))
+    if result.rowcount != 1:
+        raise ValueError("This project changed. Reopen it before saving.")
 
 
-def retained_sentences(db):
-    return db.execute(
-        """
-        SELECT s.sentence_id, s.text
-        FROM Sentence AS s
-        JOIN Image AS i ON i.image_id = s.image_id
-        WHERE i.project_id = ? AND s.keep_flag = 1
-        ORDER BY i.position, s.position
-        """,
-        (PROJECT_ID,),
-    ).fetchall()
+def save_pages(db, pid, pages):
+    if len(pages) > 10:
+        raise ValueError("A project can have up to 10 images.")
+    pieces = []
+    total = 0
+    for page in pages:
+        if len(page["corrected"]) > 12000:
+            raise ValueError("Keep each page under 12,001 characters.")
+        lines = split_sentences(page["corrected"])
+        total += len(lines)
+        pieces.append(lines)
+    if total > 350:
+        raise ValueError("Split this into smaller projects of at most 350 sentences.")
+
+    db.execute("DELETE FROM image WHERE project_id = ?", (pid,))
+    for i, page in enumerate(pages):
+        result = db.execute("""
+            INSERT INTO image(id, project_id, position, name, content, raw, corrected, state)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        """, (page["id"], pid, i + 1, page["name"], page["content"],
+              page["raw"], page["corrected"], page["state"]))
+        for position, text in enumerate(pieces[i], 1):
+            db.execute("INSERT INTO sentence(image_id, position, text) VALUES (?, ?, ?)",
+                       (result.lastrowid, position, text))
 
 
-def save_notes(db, requested_count, scores, note_ids):
-    db.execute("UPDATE Project SET requested_count = ? WHERE project_id = ?", (requested_count, PROJECT_ID))
-    db.execute("DELETE FROM Note WHERE project_id = ?", (PROJECT_ID,))
-    db.executemany("UPDATE Sentence SET score = ? WHERE sentence_id = ?", scores)
-    db.executemany(
-        "INSERT INTO Note (project_id, position, sentence_id) VALUES (?, ?, ?)",
-        [(PROJECT_ID, position, sentence_id) for position, sentence_id in enumerate(note_ids, 1)],
-    )
+def get_sentences(db, pid):
+    return db.execute("""
+        SELECT s.*, i.name, i.position AS page
+        FROM sentence s JOIN image i ON i.id = s.image_id
+        WHERE i.project_id = ? ORDER BY i.position, s.position
+    """, (pid,)).fetchall()
 
 
-def read_project(database_path):
-    with closing(connect(database_path)) as db, db:
-        db.execute("BEGIN")
-        project = db.execute(
-            "SELECT title, requested_count FROM Project WHERE project_id = ?", (PROJECT_ID,)
-        ).fetchone()
-        pages = get_pages(db)
-        # Notes store IDs, so this join recovers both the text and its source.
-        notes = db.execute(
-            """
-            SELECT s.text, s.score, s.position AS sentence_position, i.original_name
-            FROM Note AS n
-            JOIN Sentence AS s ON s.sentence_id = n.sentence_id
-            JOIN Image AS i ON i.image_id = s.image_id AND i.project_id = n.project_id
-            WHERE n.project_id = ?
-            ORDER BY n.position
-            """,
-            (PROJECT_ID,),
-        ).fetchall()
-    return project, pages, notes
+def save_notes(db, pid, rows, excluded, count):
+    kept = []
+    for row in rows:
+        keep = row["id"] not in excluded
+        db.execute("UPDATE sentence SET keep = ?, score = 0 WHERE id = ?", (keep, row["id"]))
+        if keep:
+            kept.append(row)
+    if not kept:
+        raise ValueError("No sentences available. Keep at least one sentence.")
+
+    scores, winners = rank_sentences(kept, count)
+    db.execute("UPDATE project SET requested = ? WHERE id = ?", (count, pid))
+    db.execute("DELETE FROM note WHERE project_id = ?", (pid,))
+    db.executemany("UPDATE sentence SET score = ? WHERE id = ?", scores)
+    for position, sid in enumerate(winners, 1):
+        db.execute("INSERT INTO note VALUES (?, ?, ?)", (pid, position, sid))
+
+
+def get_notes(db, pid):
+    return db.execute("""
+        SELECT s.*, i.name, i.position AS page, n.position AS number
+        FROM note n JOIN sentence s ON s.id = n.sentence_id
+        JOIN image i ON i.id = s.image_id AND i.project_id = n.project_id
+        WHERE n.project_id = ? ORDER BY n.position
+    """, (pid,)).fetchall()

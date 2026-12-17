@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block content %}
+<form method="post" enctype="multipart/form-data">
+  <input type="hidden" name="version" value="{{ p.version }}">
+  <section>
+    <div class="row">
+      <h2>1. Check the text</h2>
+      <span class="pill">{{ pages|length }} / 10 pages</span>
+      {% if saved %}<a href="{{ url_for('review', pid=p.id) }}#results">View saved notes</a>{% endif %}
+    </div>
+    <p>Choose printed English pages. Check the words beside each photo before continuing.</p>
+    <div class="row">
+      <label>JPEG or PNG · up to 8 MB each
+        <input type="file" name="files" accept=".png,.jpg,.jpeg" multiple>
+      </label>
+      <button name="task" value="add">Import and read</button>
+      <button name="task" value="capture" class="light">Capture on Pi</button>
+    </div>
+  </section>
+  {% for page in pages %}
+    <section>
+      <div class="row">
+        <h3>{{ loop.index }}. {{ page.name }}</h3>
+        <button class="light" name="task" value="up:{{ loop.index }}" {{ 'disabled' if loop.first }}>Up</button>
+        <button class="light" name="task" value="down:{{ loop.index }}" {{ 'disabled' if loop.last }}>Down</button>
+      </div>
+      <div class="grid equal">
+        <a class="scan" target="_blank" href="{{ url_for('source', pid=p.id, image_id=page.id) }}">
+          <img src="{{ url_for('source', pid=p.id, image_id=page.id) }}" alt="{{ page.name }}">
+          Open original image
+        </a>
+        <div>
+          {% if page.state == 'error' %}<p role="alert">OCR unavailable. Type the text or install Tesseract and replace this image.</p>
+          {% elif page.state == 'empty' %}<p>No text found. Type the text or retake this photo.</p>{% endif %}
+          <label>Corrected text
+            <textarea name="text_{{ page.id }}" rows="6" maxlength="12000">{{ page.corrected }}</textarea>
+          </label>
+          <details><summary>Original OCR text</summary><p>{{ page.raw or 'No text found.' }}</p></details>
+        </div>
+      </div>
+      <details>
+        <summary>Replace or remove page {{ loop.index }}</summary>
+        <div class="row">
+          <label>New image<input type="file" name="new_{{ loop.index }}" accept=".png,.jpg,.jpeg"></label>
+          <button name="task" value="replace:{{ loop.index }}">Replace</button>
+          <button class="light" name="task" value="retake:{{ loop.index }}">Retake on Pi</button>
+          <button class="light" name="task" value="remove:{{ loop.index }}">Remove</button>
+        </div>
+      </details>
+    </section>
+  {% endfor %}
+  {% if pages %}
+    <p>Saving changes to text or pages clears the old review and notes.</p>
+    <div class="row">
+      <button name="task" value="save" class="light">Save pages</button>
+      <button name="task" value="review">Save and review sentences</button>
+    </div>
+  {% endif %}
+</form>
+{% endblock %}

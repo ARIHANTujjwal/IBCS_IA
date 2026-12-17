@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% if p %}{{ p.title }} | {% endif %}Image to Notes</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<header>
+  <nav>
+    <a class="brand" href="/"><span class="paper" aria-hidden="true"></span>Image to Notes</a>
+    <a href="/">All projects</a>
+  </nav>
+</header>
+<main>
+  {% if p %}
+    <p class="tag">{{ p.subject }} / {{ p.topic }} &nbsp; · &nbsp; Project {{ p.id }}</p>
+    <h1>{{ p.title }}</h1>
+  {% endif %}
+  {% if error %}<p role="alert">{{ error }}</p>{% endif %}
+  {% block content %}{% endblock %}
+</main>
+</body>
+</html>

@@ -1,4 +1,5 @@
 .venv/
 __pycache__/
 *.pyc
-image_to_notes.db*
+*.db*
+.DS_Store

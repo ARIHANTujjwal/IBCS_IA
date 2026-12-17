@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block content %}
+<p class="tag">Study library</p>
+<h1>My projects</h1>
+<div class="grid">
+  <section>
+    <h2>Saved projects</h2>
+    <form class="row">
+      <label>Subject<input name="subject" value="{{ subject }}" placeholder="Biology"></label>
+      <label>Topic<input name="topic" value="{{ topic }}" placeholder="Energy"></label>
+      <button>Search</button>
+    </form>
+    {% if subject or topic %}<p><a href="/">Clear filters</a></p>{% endif %}
+    {% for item in projects %}
+      <a class="item" href="{{ url_for('edit', pid=item.id) }}">
+        <strong>{{ item.title }}</strong>
+        <span>{{ item.subject }} / {{ item.topic }} · {{ item.pages }} page(s)</span>
+      </a>
+    {% else %}
+      <p>{{ 'No matching projects.' if subject or topic else 'Your saved handouts will appear here.' }}</p>
+    {% endfor %}
+  </section>
+  <section>
+    <h2>Start a project</h2>
+    <form method="post">
+      {% for field in ['title','subject','topic'] %}
+        <label>{{ field|capitalize }}
+          <input name="{{ field }}" maxlength="80" value="{{ request.form.get(field,'') }}" required>
+        </label>
+      {% endfor %}
+      <button>Create project</button>
+    </form>
+    <hr>
+    <form method="post">
+      <p>Try two printed biology pages first.</p>
+      <button class="light" name="sample" value="1">Open sample project</button>
+    </form>
+  </section>
+</div>
+{% endblock %}
